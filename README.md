@@ -2,7 +2,9 @@
 
 Sistema IoT de control de aforo para salas de reuniones, oficinas o eventos: un **microcontrolador ESP32** (simulado en Wokwi) cuenta entradas y salidas, y una **aplicación Android** (Kotlin + Jetpack Compose) lo monitorea y lo controla a distancia mediante **MQTT sobre AWS IoT Core**.
 
-TI3042 Aplicaciones Móviles para IoT — **Unidad 3**: Integración de Smart Devices con Aplicaciones Externas — INACAP Curicó.
+TI3042 Aplicaciones Móviles para IoT — **Unidades 3 y 4** — INACAP Curicó.
+
+> **Unidad 4:** el ESP32 se armó en una protoboard real. Código, pruebas y plantilla de armado en [`esp32_fisico/`](esp32_fisico/README.md).
 
 **Autores:** Francisco Sepúlveda y Maite Arenas.
 
@@ -77,7 +79,8 @@ app/                     Aplicación Android (Kotlin + Compose)
   .../MqttRepo.kt          Cliente MQTT (AWS IoT Core)
   .../HistorialRepo.kt     Historial en Firestore
   .../Esp32Screen.kt       Pantalla del dispositivo ESP32
-wokwi_py/                Código y circuito del ESP32 (MicroPython)
+esp32_fisico/            ESP32 real: main.py, pruebas por etapa y plantilla de armado (Unidad 4)
+wokwi_py/                Código y circuito del ESP32 en Wokwi (MicroPython)
 wokwi/                   Versión anterior en C++ (Arduino)
 docs/                    Documentación (UNIDAD3.md, JUSTIFICACION.md de la Unidad 2)
 reglas_firebase.json     Reglas de Realtime Database
