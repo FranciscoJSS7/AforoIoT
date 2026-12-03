@@ -71,14 +71,15 @@ Los mismos comandos JSON se pueden escribir en el **monitor serial** del ESP32.
 3. Poner `USE_AWS = True` y el endpoint de IoT Core. (Con `USE_AWS = False` usa un broker público de prueba.)
 
 ### 4. App Android
-Abrir en Android Studio, sincronizar Gradle y ejecutar en un emulador o dispositivo. Entrar como `admin` → **Dispositivo ESP32**.
+Abrir en Android Studio, sincronizar Gradle y ejecutar en un emulador o dispositivo. Entrar como `admin` → **Administrador** (estado, control e historial del ESP32) o **Puerta** (semáforo y registro manual de entradas/salidas).
 
 ## Estructura del repositorio
 ```
 app/                     Aplicación Android (Kotlin + Compose)
   .../MqttRepo.kt          Cliente MQTT (AWS IoT Core)
   .../HistorialRepo.kt     Historial en Firestore
-  .../Esp32Screen.kt       Pantalla del dispositivo ESP32
+  .../AdminScreen.kt       Administrador: aforo, comandos e historial del ESP32
+  .../PuertaScreen.kt      Puerta: semáforo del ESP32 y entradas/salidas manuales
 esp32_fisico/            ESP32 real: main.py, pruebas por etapa y plantilla de armado (Unidad 4)
 wokwi_py/                Código y circuito del ESP32 en Wokwi (MicroPython)
 wokwi/                   Versión anterior en C++ (Arduino)
