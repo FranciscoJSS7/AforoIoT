@@ -27,7 +27,6 @@ fun InicioScreen(
     modifier: Modifier = Modifier,
     onPuerta: () -> Unit,
     onAdmin: () -> Unit,
-    onEsp32: () -> Unit,
     onCerrarSesion: () -> Unit
 ) {
     LaunchedEffect(rol) { if (rol == "admin") AforoRepo.crearSalaSiNoExiste() }
@@ -46,7 +45,7 @@ fun InicioScreen(
         Button(onClick = onPuerta, modifier = Modifier.fillMaxWidth().height(90.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Puerta / Sensor", style = MaterialTheme.typography.titleLarge)
-                Text("Cuenta las personas que entran y salen", textAlign = TextAlign.Center)
+                Text("Semáforo del ESP32 y registro de entradas/salidas", textAlign = TextAlign.Center)
             }
         }
         // Solo los administradores ven el modo Administrador
@@ -55,14 +54,7 @@ fun InicioScreen(
         Button(onClick = onAdmin, modifier = Modifier.fillMaxWidth().height(90.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Administrador", style = MaterialTheme.typography.titleLarge)
-                Text("Monitorea y controla el aforo", textAlign = TextAlign.Center)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onEsp32, modifier = Modifier.fillMaxWidth().height(90.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Dispositivo ESP32", style = MaterialTheme.typography.titleLarge)
-                Text("Telemetría y comandos por MQTT", textAlign = TextAlign.Center)
+                Text("Aforo, control e historial del ESP32 (MQTT)", textAlign = TextAlign.Center)
             }
         }
         }

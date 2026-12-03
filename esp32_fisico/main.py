@@ -212,6 +212,10 @@ def procesar_comando(texto):
         maximo = v
     elif accion == "reiniciar":
         actual = 0
+    elif accion in ("entrada", "salida"):
+        # Entrada o salida registrada desde la app (modo Puerta o Administrador)
+        movimiento(accion == "entrada")
+        return
     else:
         print("[cmd] accion desconocida")
         return

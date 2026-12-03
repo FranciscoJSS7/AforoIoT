@@ -33,33 +33,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.ValueEventListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * MODO ADMINISTRADOR: monitorea el aforo en tiempo real y CONTROLA el dispositivo de la puerta
- * (cambia el aforo máximo, bloquea el acceso o reinicia el conteo).
+ * MODO ADMINISTRADOR (antes también "Dispositivo ESP32"): monitorea el aforo real del ESP32 y lo CONTROLA por MQTT
+ * (aforo máximo, bloqueo del acceso y reinicio del conteo). El historial viene de Firestore,
+ * donde la app guarda cada evento que publica el ESP32; marca los alterados (⚠, suma chk) y los pendientes (☁).
  */
 @Composable
 fun AdminScreen(modifier: Modifier = Modifier, onVolver: () -> Unit) {
-    val sala = rememberSalaEnVivo()
+    val sala = rememberSalaEsp32()
 
-    // Historial: últimos 30 eventos, en tiempo real
-    var eventos by remember { mutableStateOf(listOf<Evento>()) }
+    // Historial: últimos eventos guardados en Firestore (con caché sin conexión)
+    var eventos by remember { mutableStateOf(listOf<EventoGuardado>()) }
+    var desdeCache by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        val query = AforoRepo.eventosRef.orderByChild("ts").limitToLast(30)
-        val listener = object : ValueEventListener {
-            override fun onDataChange(snap: DataSnapshot) {
-                eventos = snap.children.mapNotNull { it.getValue(Evento::class.java) }.reversed()
-            }
-            override fun onCancelled(error: DatabaseError) {}
-        }
-        query.addValueEventListener(listener)
-        onDispose { query.removeEventListener(listener) }
+        val reg = HistorialRepo.escuchar { lista, cache -> eventos = lista; desdeCache = cache }
+        onDispose { reg.remove() }
     }
 
     Column(modifier = modifier.fillMaxSize().padding(20.dp)) {
@@ -68,78 +60,92 @@ fun AdminScreen(modifier: Modifier = Modifier, onVolver: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Text("Administrador", fontWeight = FontWeight.Bold)
         }
+        EstadoConexion(Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
 
         if (sala == null) {
-            Text("Conectando...")
-            return@Column
-        }
-
-        // Alerta
-        val color = colorAforo(sala)
-        val alerta = when {
-            sala.bloqueado -> "Acceso bloqueado manualmente"
-            sala.porcentaje >= 1f -> "⚠ ALERTA: aforo máximo alcanzado"
-            sala.porcentaje >= 0.8f -> "Atención: sobre el 80% del aforo"
-            else -> null
-        }
-        alerta?.let {
-            Box(
-                Modifier.fillMaxWidth().background(color, RoundedCornerShape(12.dp)).padding(12.dp)
-            ) { Text(it, color = Color.White, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        // Monitoreo
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(sala.nombre, style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${sala.actual}", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = color)
-                    Text(" / ${sala.maximo} personas", modifier = Modifier.padding(bottom = 10.dp))
-                }
-                LinearProgressIndicator(
-                    progress = { sala.porcentaje.coerceIn(0f, 1f) },
-                    color = color,
-                    modifier = Modifier.fillMaxWidth().height(10.dp)
-                )
-                Text("${(sala.porcentaje * 100).toInt()}% de ocupación", style = MaterialTheme.typography.bodySmall)
+            Text("Esperando el estado del ESP32...")
+        } else {
+            // Alerta
+            val color = colorAforo(sala)
+            val alerta = when {
+                sala.bloqueado -> "Acceso bloqueado manualmente"
+                sala.porcentaje >= 1f -> "⚠ ALERTA: aforo máximo alcanzado"
+                sala.porcentaje >= 0.8f -> "Atención: sobre el 80% del aforo"
+                else -> null
             }
-        }
+            alerta?.let {
+                Box(
+                    Modifier.fillMaxWidth().background(color, RoundedCornerShape(12.dp)).padding(12.dp)
+                ) { Text(it, color = Color.White, fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(12.dp))
+            }
 
-        Spacer(Modifier.height(12.dp))
+            // Monitoreo
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(sala.nombre, style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${sala.actual}", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = color)
+                        Text(" / ${sala.maximo} personas", modifier = Modifier.padding(bottom = 10.dp))
+                    }
+                    LinearProgressIndicator(
+                        progress = { sala.porcentaje.coerceIn(0f, 1f) },
+                        color = color,
+                        modifier = Modifier.fillMaxWidth().height(10.dp)
+                    )
+                    Text("${(sala.porcentaje * 100).toInt()}% de ocupación", style = MaterialTheme.typography.bodySmall)
+                }
+            }
 
-        // Control
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Aforo máximo", modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { AforoRepo.cambiarMaximo(sala.maximo - 1) }) { Text("−") }
-                    Text("  ${sala.maximo}  ", fontWeight = FontWeight.Bold)
-                    OutlinedButton(onClick = { AforoRepo.cambiarMaximo(sala.maximo + 1) }) { Text("+") }
+            Spacer(Modifier.height(12.dp))
+
+            // Control (comandos MQTT al ESP32)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Aforo máximo", modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { MqttRepo.cambiarMaximo(sala.maximo.toInt() - 1) }) { Text("−") }
+                        Text("  ${sala.maximo}  ", fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { MqttRepo.cambiarMaximo(sala.maximo.toInt() + 1) }) { Text("+") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bloquear acceso", modifier = Modifier.weight(1f))
+                        Switch(checked = sala.bloqueado, onCheckedChange = { MqttRepo.bloquear(it) })
+                    }
+                    TextButton(onClick = { MqttRepo.reiniciar() }) { Text("Reiniciar conteo a 0") }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bloquear acceso", modifier = Modifier.weight(1f))
-                    Switch(checked = sala.bloqueado, onCheckedChange = { AforoRepo.cambiarBloqueo(it) })
-                }
-                TextButton(onClick = { AforoRepo.reiniciarConteo() }) { Text("Reiniciar conteo a 0") }
             }
         }
 
         Spacer(Modifier.height(12.dp))
         Text("Historial", style = MaterialTheme.typography.titleMedium)
+        val pendientes = eventos.count { it.pendiente }
+        Text(
+            when {
+                pendientes > 0 -> "☁ $pendientes pendiente(s) de sincronizar"
+                desdeCache -> "Mostrando datos guardados en el teléfono (sin conexión)"
+                else -> "Sincronizado · ${MqttRepo.BASE}"
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
 
         val formato = remember { SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()) }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(eventos) { ev ->
-                val (icono, texto) = when (ev.tipo) {
+                val (icono, texto) = when (ev.evento) {
                     "entrada" -> "🟢" to "Entrada"
                     "salida" -> "🔴" to "Salida"
                     "rechazado" -> "⛔" to "Entrada rechazada"
-                    else -> "⚙" to "Ajuste del administrador"
+                    else -> "⚙" to "Ajuste"
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("$icono $texto")
-                    Text(formato.format(Date(ev.ts)), style = MaterialTheme.typography.bodySmall)
+                val hora = if (ev.ts > 0) formato.format(Date(ev.ts * 1000)) else "--"
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("$icono $texto  (${ev.actual}/${ev.maximo})${if (ev.integro) "" else "  ⚠ datos alterados"}${if (ev.pendiente) "  ☁" else ""}")
+                    Text(hora, style = MaterialTheme.typography.bodySmall)
                 }
                 HorizontalDivider()
             }

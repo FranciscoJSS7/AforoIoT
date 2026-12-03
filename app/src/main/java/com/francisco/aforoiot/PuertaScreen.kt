@@ -1,10 +1,5 @@
 package com.francisco.aforoiot
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,11 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,51 +24,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * MODO PUERTA: simula el dispositivo IoT instalado en la entrada.
- * Cuenta personas con el sensor de proximidad del teléfono (o con botones) y envía cada
- * movimiento a Firebase. También RECIBE órdenes del administrador (bloqueo y aforo máximo).
+ * MODO PUERTA: pantalla de la entrada, conectada al ESP32 real por MQTT.
+ * Muestra el mismo semáforo que los LEDs del prototipo y permite registrar entradas y salidas
+ * desde el teléfono (el sensor ultrasónico está en el ESP32): cada una se envía como comando al ESP32,
+ * que es quien lleva el conteo, aplica el aforo y el bloqueo, y publica el nuevo estado.
  */
 @Composable
 fun PuertaScreen(modifier: Modifier = Modifier, onVolver: () -> Unit) {
-    val sala = rememberSalaEnVivo()
+    val sala = rememberSalaEsp32()
     var mensaje by remember { mutableStateOf("") }
-    var usarSensor by remember { mutableStateOf(false) }
 
     val registrar: (Boolean) -> Unit = { entrada ->
-        AforoRepo.registrarMovimiento(entrada, "puerta") { _, msg -> mensaje = msg }
-    }
-
-    // Sensor de proximidad: cada vez que algo se acerca (lejos -> cerca) cuenta una entrada
-    val context = LocalContext.current
-    DisposableEffect(usarSensor) {
-        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)
-        var estabaCerca = false
-        var ultimo = 0L
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                val cerca = e.values[0] < sensor!!.maximumRange
-                val ahora = System.currentTimeMillis()
-                if (cerca && !estabaCerca && ahora - ultimo > 1000) {
-                    ultimo = ahora
-                    registrar(true)
-                }
-                estabaCerca = cerca
-            }
-            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        val s = sala
+        mensaje = when {
+            s == null -> "Sin estado del ESP32 todavía"
+            entrada && (s.bloqueado || s.llena) -> "Acceso denegado"
+            !entrada && s.actual <= 0 -> "No hay personas dentro"
+            MqttRepo.esp32Online == false -> "ESP32 desconectado: se enviará al reconectar"
+            entrada -> "Entrada enviada al ESP32"
+            else -> "Salida enviada al ESP32"
         }
-        if (usarSensor && sensor != null) {
-            sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        } else if (usarSensor) {
-            mensaje = "Este dispositivo no tiene sensor de proximidad"
+        // Se envía igual cuando hay aforo completo: el ESP32 registra el «rechazado» y pita
+        if (s != null && (entrada || s.actual > 0)) {
+            if (entrada) MqttRepo.entrada() else MqttRepo.salida()
         }
-        onDispose { sm.unregisterListener(listener) }
     }
 
     Column(
@@ -87,10 +64,11 @@ fun PuertaScreen(modifier: Modifier = Modifier, onVolver: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Text("Modo Puerta", fontWeight = FontWeight.Bold)
         }
+        EstadoConexion(Modifier.fillMaxWidth())
 
         if (sala == null) {
             Spacer(Modifier.height(40.dp))
-            Text("Conectando...")
+            Text("Esperando el estado del ESP32...")
             return@Column
         }
 
@@ -136,10 +114,5 @@ fun PuertaScreen(modifier: Modifier = Modifier, onVolver: () -> Unit) {
             ) { Text("− Sale", fontSize = 20.sp) }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Usar sensor de proximidad", modifier = Modifier.weight(1f))
-            Switch(checked = usarSensor, onCheckedChange = { usarSensor = it })
-        }
     }
 }

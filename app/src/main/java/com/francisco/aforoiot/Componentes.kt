@@ -1,18 +1,10 @@
 package com.francisco.aforoiot
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.ValueEventListener
 
 val Verde = Color(0xFF2E7D32)
 val Amarillo = Color(0xFFF9A825)
@@ -27,21 +19,32 @@ fun colorAforo(sala: Sala): Color = when {
     else -> Verde
 }
 
-/** Escucha la sala en tiempo real: cada cambio en Firebase actualiza la pantalla al instante. */
+/**
+ * Estado de la sala según el ESP32 (MQTT). Las pantallas Puerta y Administrador usan esta
+ * misma fuente que la pantalla Dispositivo ESP32, así las tres muestran el aforo real del prototipo.
+ */
 @Composable
-fun rememberSalaEnVivo(): Sala? {
-    var sala by remember { mutableStateOf<Sala?>(null) }
-    DisposableEffect(Unit) {
-        val listener = object : ValueEventListener {
-            override fun onDataChange(snap: DataSnapshot) {
-                sala = snap.getValue(Sala::class.java)
-            }
-            override fun onCancelled(error: DatabaseError) {}
-        }
-        AforoRepo.salaRef.addValueEventListener(listener)
-        onDispose { AforoRepo.salaRef.removeEventListener(listener) }
+fun rememberSalaEsp32(): Sala? {
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { MqttRepo.conectar(contexto) }
+    val d = MqttRepo.dispositivo ?: return null
+    return Sala("Sala 1 · ESP32", d.actual.toLong(), d.maximo.toLong(), d.bloqueado)
+}
+
+/** Barra pequeña con el estado de la conexión: broker y ESP32. */
+@Composable
+fun EstadoConexion(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    val (texto, color) = when {
+        MqttRepo.conexion != "Conectado" -> "Broker: ${MqttRepo.conexion}" to Amarillo
+        MqttRepo.esp32Online == true -> "● ESP32 en línea" to Verde
+        MqttRepo.esp32Online == false -> "● ESP32 desconectado (los comandos se envían al reconectar)" to Rojo
+        else -> "Esperando al ESP32..." to Gris
     }
-    return sala
+    androidx.compose.material3.Text(
+        texto, color = color, modifier = modifier,
+        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+    )
 }
 
 @androidx.compose.runtime.Composable

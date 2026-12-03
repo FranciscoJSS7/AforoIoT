@@ -192,4 +192,8 @@ object MqttRepo {
         comando(JSONObject().put("accion", "maximo").put("valor", valor))
     }
     fun reiniciar() = comando(JSONObject().put("accion", "reiniciar"))
+
+    /** Registra una entrada o salida en el ESP32 (modo Puerta desde el teléfono). */
+    fun entrada() = comando(JSONObject().put("accion", "entrada"))
+    fun salida() = comando(JSONObject().put("accion", "salida"))
 }
