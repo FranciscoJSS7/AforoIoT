@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "author": "AforoIoT - mismo cableado que el prototipo fisico",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 40, "left": 0, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "rV", "top": -40, "left": 230, "rotate": 0, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "ledV", "top": -110, "left": 330, "attrs": { "color": "green", "label": "Verde D25" } },
+    { "type": "wokwi-resistor", "id": "rA", "top": -40, "left": 400, "rotate": 0, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "ledA", "top": -110, "left": 500, "attrs": { "color": "yellow", "label": "Amarillo D26" } },
+    { "type": "wokwi-resistor", "id": "rR", "top": -40, "left": 570, "rotate": 0, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "ledR", "top": -110, "left": 670, "attrs": { "color": "red", "label": "Rojo D27" } },
+    { "type": "wokwi-pushbutton", "id": "btn", "top": 60, "left": 760, "attrs": { "color": "yellow", "label": "Salida D13" } },
+    { "type": "wokwi-hc-sr04", "id": "ultra", "top": 220, "left": 230, "attrs": { "distance": "200" } },
+    { "type": "wokwi-buzzer", "id": "bz", "top": 200, "left": 600, "attrs": { "volume": "0.1" } }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+
+    [ "esp:D25", "rV:1", "green", [] ],
+    [ "rV:2", "ledV:A", "green", [] ],
+    [ "ledV:C", "esp:GND.2", "black", [] ],
+
+    [ "esp:D26", "rA:1", "gold", [] ],
+    [ "rA:2", "ledA:A", "gold", [] ],
+    [ "ledA:C", "esp:GND.2", "black", [] ],
+
+    [ "esp:D27", "rR:1", "orange", [] ],
+    [ "rR:2", "ledR:A", "orange", [] ],
+    [ "ledR:C", "esp:GND.2", "black", [] ],
+
+    [ "esp:D13", "btn:1.l", "blue", [] ],
+    [ "btn:2.r", "esp:GND.2", "black", [] ],
+
+    [ "ultra:VCC", "esp:VIN", "red", [] ],
+    [ "ultra:GND", "esp:GND.1", "black", [] ],
+    [ "ultra:TRIG", "esp:D33", "purple", [] ],
+    [ "ultra:ECHO", "esp:D32", "cyan", [] ],
+
+    [ "bz:2", "esp:D14", "orange", [] ],
+    [ "bz:1", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}
